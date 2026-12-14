@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f1117" />
+  <meta name="theme-color" content="#090b10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ClarityCut Mobile</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -18,14 +19,18 @@
     </div>
 
     <div class="header-actions">
+      <button id="installAppBtn" class="btn-install hidden" title="Install ClarityCut App">
+        📲 <span>Install</span>
+      </button>
+
       <label for="videoInput" class="btn-icon" title="Import Video">
         📁 <span>Import</span>
       </label>
       <input type="file" id="videoInput" accept="video/*" hidden />
 
-      <select id="exportRes" class="res-select">
-        <option value="1280x720">720p</option>
-        <option value="1920x1080" selected>1080p</option>
+      <select id="exportRes" class="res-select" title="Export Resolution">
+        <option value="1280x720" selected>720p</option>
+        <option value="1920x1080">1080p</option>
         <option value="2560x1440">2K</option>
       </select>
 
@@ -122,20 +127,39 @@
       </div>
     </div>
 
-    <!-- TAB 3: Auto Caption (Speech to Text) -->
+    <!-- TAB 3: Khmer Speech-to-Text Auto Caption -->
     <div id="tab-caption" class="tab-content">
-      <div class="sheet-title">🎙️ និយាយចេញអក្សរ (Auto Caption)</div>
+      <div class="sheet-title">🎙️ និយាយចេញអក្សរខ្មែរ (Khmer Auto Caption)</div>
       <div class="caption-controls-row">
         <select id="captionLang" class="mobile-select">
-          <option value="km-KH" selected>🇰🇭 ភាសាខ្មែរ</option>
-          <option value="en-US">🇺🇸 English</option>
-          <option value="zh-CN">🇨🇳 中文</option>
+          <option value="km-KH" selected>🇰🇭 ភាសាខ្មែរ (Khmer)</option>
+          <option value="en-US">🇺🇸 English (US)</option>
+          <option value="zh-CN">🇨🇳 中文 (Chinese)</option>
         </select>
-        <button id="micCaptionBtn" class="btn-mic">🎙️ បើកនិយាយ</button>
-        <button id="clearCaptionBtn" class="btn-clear">🗑</button>
+        <button id="micCaptionBtn" class="btn-mic">🎙️ និយាយខ្មែរ</button>
+        <button id="testCaptionBtn" class="btn-clear" title="Test Khmer Text">✍️ សាក</button>
+        <button id="clearCaptionBtn" class="btn-clear" title="Clear">🗑</button>
       </div>
 
-      <textarea id="liveCaptionBox" class="mobile-textarea" rows="2" placeholder="ចុច 'បើកនិយាយ' រួចនិយាយ ឬវាយអក្សរនៅទីនេះ..."></textarea>
+      <div id="captionStatus" class="time-text">ស្ថានភាព៖ រួចរាល់ (ចុច និយាយខ្មែរ ឬ វាយអក្សរផ្ទាល់)</div>
+
+      <textarea id="liveCaptionBox" class="mobile-textarea" rows="2" placeholder="បើនិយាយមិនចេញអក្សរ អ្នកអាចវាយអក្សរខ្មែរនៅទីនេះបានភ្លាមៗ..."></textarea>
+
+      <div class="edit-row">
+        <select id="captionPosition" class="mobile-select" title="Subtitle Position">
+          <option value="bottom" selected>ទីតាំង៖ ខាងក្រោម</option>
+          <option value="center">ទីតាំង៖ កណ្តាល</option>
+          <option value="top">ទីតាំង៖ ខាងលើ</option>
+        </select>
+
+        <select id="captionColor" class="mobile-select" title="Subtitle Color">
+          <option value="#ffffff" selected>ពណ៌៖ ស (White)</option>
+          <option value="#facc15">ពណ៌៖ លឿង (Yellow)</option>
+          <option value="#38bdf8">ពណ៌៖ មេឃ (Sky)</option>
+          <option value="#f472b6">ពណ៌៖ ផ្កាឈូក (Pink)</option>
+          <option value="#4ade80">ពណ៌៖ បៃតង (Green)</option>
+        </select>
+      </div>
 
       <div class="slider-item">
         <div class="slider-label"><span>ទំហំអក្សរ Subtitle</span><strong id="captionSizeVal">28px</strong></div>
@@ -211,5 +235,12 @@
 
   <video id="sourceVideo" playsinline crossorigin="anonymous" hidden></video>
   <script src="script.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>

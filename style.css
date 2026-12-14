@@ -67,6 +67,25 @@ body {
   gap: 6px;
 }
 
+.btn-install {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  border: none;
+  padding: 6px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+}
+
+.btn-install:active {
+  transform: scale(0.96);
+}
+
 .btn-icon {
   background: var(--bg-card);
   border: 1px solid var(--border);
