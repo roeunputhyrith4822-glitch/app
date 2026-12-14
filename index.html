@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090b10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>ClarityCut Mobile</title>
+  <title>Rith Cut Mobile</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -14,12 +14,12 @@
   <!-- Top App Bar -->
   <header class="app-header">
     <div class="brand">
-      <span class="logo-badge">CC</span>
-      <h1>ClarityCut</h1>
+      <span class="logo-badge">R</span>
+      <h1>Cut Edit</h1>
     </div>
 
     <div class="header-actions">
-      <button id="installAppBtn" class="btn-install hidden" title="Install ClarityCut App">
+      <button id="installAppBtn" class="btn-install hidden" title="Install Rith Cut App">
         📲 <span>Install</span>
       </button>
 
@@ -127,7 +127,7 @@
       </div>
     </div>
 
-    <!-- TAB 3: Khmer Speech-to-Text Auto Caption -->
+    <!-- TAB 3: Khmer Speech-to-Text & Sing-Along Lyrics -->
     <div id="tab-caption" class="tab-content">
       <div class="sheet-title">🎙️ និយាយចេញអក្សរខ្មែរ (Khmer Auto Caption)</div>
       <div class="caption-controls-row">
@@ -136,9 +136,9 @@
           <option value="en-US">🇺🇸 English (US)</option>
           <option value="zh-CN">🇨🇳 中文 (Chinese)</option>
         </select>
-        <button id="micCaptionBtn" class="btn-mic">🎙️ និយាយខ្មែរ</button>
-        <button id="testCaptionBtn" class="btn-clear" title="Test Khmer Text">✍️ សាក</button>
-        <button id="clearCaptionBtn" class="btn-clear" title="Clear">🗑</button>
+        <button id="micCaptionBtn" class="btn-mic" type="button">🎙️ និយាយខ្មែរ</button>
+        <button id="testCaptionBtn" class="btn-clear" type="button" title="Test Khmer Text">✍️ សាក</button>
+        <button id="clearCaptionBtn" class="btn-clear" type="button" title="Clear">🗑</button>
       </div>
 
       <div id="captionStatus" class="time-text">ស្ថានភាព៖ រួចរាល់ (ចុច និយាយខ្មែរ ឬ វាយអក្សរផ្ទាល់)</div>
@@ -165,6 +165,24 @@
         <div class="slider-label"><span>ទំហំអក្សរ Subtitle</span><strong id="captionSizeVal">28px</strong></div>
         <input type="range" id="captionSize" min="16" max="64" value="28" />
       </div>
+
+      <hr class="sheet-divider" />
+
+      <div class="sheet-title">🎵 អក្សរតាមការច្រៀង (Sing-Along / Timed Lyrics)</div>
+      <div class="caption-controls-row">
+        <button id="stampTimeBtn" class="btn-mic" type="button">⏱ ចាប់វិនាទី</button>
+        <button id="loadSampleLyricsBtn" class="btn-clear" type="button">🎶 ទំនុកគំរូ</button>
+        <button id="clearLyricsBtn" class="btn-clear" type="button">🗑</button>
+      </div>
+
+      <textarea
+        id="lyricsInput"
+        class="mobile-textarea"
+        rows="4"
+        placeholder="[00:05] ឃ្លាទី១ តាមពេលវេលា&#10;[00:12] ឃ្លាទី២ តាមពេលវេលា&#10;ឬវាយអក្សរ ១ បន្ទាត់ ១ ឃ្លា រួចចុច ⏱ ចាប់វិនាទី"
+      ></textarea>
+
+      <div id="lyricsList" class="lyrics-list"></div>
     </div>
 
     <!-- TAB 4: Trim, Ratio & Text -->
@@ -189,8 +207,8 @@
           <option value="1:1">1:1 (Square)</option>
           <option value="4:3">4:3 (Classic)</option>
         </select>
-        <button id="rotateBtn" class="tool-chip">↻ បង្វិល</button>
-        <button id="flipBtn" class="tool-chip">⇄ ត្រឡប់</button>
+        <button id="rotateBtn" class="tool-chip" type="button">↻ បង្វិល</button>
+        <button id="flipBtn" class="tool-chip" type="button">⇄ ត្រឡប់</button>
       </div>
 
       <div class="slider-item">
@@ -198,25 +216,25 @@
         <input type="range" id="speedSlider" min="0.5" max="2.0" step="0.1" value="1.0" />
       </div>
 
-      <input type="text" id="watermarkText" class="mobile-input" placeholder="វាយអក្សរ Watermark ដាក់ជ្រុងវីដេអូ..." />
+      <input type="text" id="watermarkText" class="mobile-input" value="Rith" placeholder="វាយអក្សរ Watermark ដាក់ជ្រុងវីដេអូ..." />
     </div>
   </main>
 
   <!-- Bottom App Navigation Bar -->
   <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="tab-presets">
+    <button class="nav-btn active" data-tab="tab-presets" type="button">
       <span class="nav-icon">✨</span>
       <span>Clarity</span>
     </button>
-    <button class="nav-btn" data-tab="tab-adjust">
+    <button class="nav-btn" data-tab="tab-adjust" type="button">
       <span class="nav-icon">🎛️</span>
       <span>Adjust</span>
     </button>
-    <button class="nav-btn" data-tab="tab-caption">
+    <button class="nav-btn" data-tab="tab-caption" type="button">
       <span class="nav-icon">🎙️</span>
       <span>Caption</span>
     </button>
-    <button class="nav-btn" data-tab="tab-edit">
+    <button class="nav-btn" data-tab="tab-edit" type="button">
       <span class="nav-icon">✂️</span>
       <span>Edit</span>
     </button>

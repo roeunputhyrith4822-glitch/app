@@ -39,8 +39,8 @@ let lastRenderTime = 0;
 let activeRecorder = null;
 let activeProgressInterval = null;
 
-// Preview max width tuned for smooth mobile rendering
-const MOBILE_PREVIEW_MAX_W = 854;
+// Crisp preview width while keeping mobile smooth
+const MOBILE_PREVIEW_MAX_W = 1080;
 const TARGET_FPS_MS = 1000 / 24;
 
 const settings = {
@@ -51,19 +51,24 @@ const settings = {
   denoise: 0,
   speed: 1.0,
   aspectRatio: 'original',
-  watermark: '',
+  watermark: 'Rith',
   captionText: '',
   captionSize: 28,
   captionPosition: 'bottom',
   captionColor: '#ffffff'
 };
 
+const watermarkInputEl = document.getElementById('watermarkText');
+if (watermarkInputEl) {
+  watermarkInputEl.value = settings.watermark;
+}
+
 const presets = {
-  default: { sharpen: 0, contrast: 100, brightness: 100, saturation: 100, denoise: 0 },
-  '4k':    { sharpen: 35, contrast: 115, brightness: 103, saturation: 112, denoise: 15 },
-  vivid:   { sharpen: 20, contrast: 118, brightness: 105, saturation: 138, denoise: 10 },
-  cinema:  { sharpen: 25, contrast: 126, brightness: 96, saturation: 92, denoise: 20 },
-  anime:   { sharpen: 40, contrast: 120, brightness: 104, saturation: 130, denoise: 25 }
+  default: { sharpen: 0,  contrast: 100, brightness: 100, saturation: 100, denoise: 0 },
+  '4k':    { sharpen: 65, contrast: 122, brightness: 104, saturation: 116, denoise: 10 },
+  vivid:   { sharpen: 45, contrast: 124, brightness: 106, saturation: 142, denoise: 8 },
+  cinema:  { sharpen: 50, contrast: 130, brightness: 98,  saturation: 105, denoise: 15 },
+  anime:   { sharpen: 75, contrast: 126, brightness: 105, saturation: 135, denoise: 15 }
 };
 
 function formatTime(sec) {
@@ -153,7 +158,6 @@ function computeTargetSize(srcW, srcH, maxWidth = MOBILE_PREVIEW_MAX_W) {
     baseH = Math.round(baseH * ratio);
   }
 
-  // Ensure even dimensions for video encoders
   baseW = Math.max(2, baseW % 2 === 0 ? baseW : baseW - 1);
   baseH = Math.max(2, baseH % 2 === 0 ? baseH : baseH - 1);
 
@@ -170,18 +174,17 @@ function updateCanvasDimensions(srcW = video.videoWidth, srcH = video.videoHeigh
   renderOnce();
 }
 
-// Lightweight edge-emphasis pass only on small preview frames when paused or exporting at <= 720p
-function applyLightSharpen(imageData, amount) {
+function applyClaritySharpen(imageData, amount) {
   if (amount <= 0) return imageData;
   const w = imageData.width;
   const h = imageData.height;
-  if (w * h > 854 * 480) return imageData;
+  if (w * h > 1920 * 1080) return imageData;
 
   const src = imageData.data;
   const output = new ImageData(w, h);
   const dst = output.data;
 
-  const mix = Math.min(0.85, (amount / 100) * 0.85);
+  const mix = Math.min(1.6, (amount / 100) * 1.55);
   const center = 1 + 4 * mix;
   const edge = -mix;
 
@@ -209,17 +212,23 @@ function applyLightSharpen(imageData, amount) {
 function renderOnce() {
   if (!isLoaded || video.readyState < 2) return;
 
+  if (!isExporting && typeof syncLyricsWithVideoTime === 'function') {
+    syncLyricsWithVideoTime();
+  }
+
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
   const drawVideoLayer = (withFilters) => {
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
     if (withFilters) {
-      const blurPx = (settings.denoise / 100) * 0.7;
-      // Slight contrast boost helps clarity smoothly on GPU without heavy pixel loops
-      const sharpenContrastBoost = (settings.sharpen / 100) * 14;
-      const finalContrast = settings.contrast + sharpenContrastBoost;
+      const blurPx = (settings.denoise / 100) * 0.35;
+      const microContrast = (settings.sharpen / 100) * 18;
+      const finalContrast = settings.contrast + microContrast;
       ctx.filter = `contrast(${finalContrast}%) brightness(${settings.brightness}%) saturate(${settings.saturation}%) blur(${blurPx}px)`;
     } else {
       ctx.filter = 'none';
@@ -242,10 +251,9 @@ function renderOnce() {
 
   drawVideoLayer(true);
 
-  // Apply pixel sharpen only when paused or not in high-load playback
-  if (settings.sharpen > 0 && (video.paused || isExporting)) {
+  if (settings.sharpen > 0) {
     const frameData = ctx.getImageData(0, 0, w, h);
-    const sharpened = applyLightSharpen(frameData, settings.sharpen);
+    const sharpened = applyClaritySharpen(frameData, settings.sharpen);
     ctx.putImageData(sharpened, 0, 0);
   }
 
@@ -253,14 +261,14 @@ function renderOnce() {
   if (settings.watermark.trim() !== '') {
     ctx.save();
     ctx.font = `bold ${Math.max(16, Math.round(h * 0.04))}px 'Khmer OS Battambang', sans-serif`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.shadowColor = 'rgba(0,0,0,0.85)';
     ctx.shadowBlur = 5;
     ctx.fillText(settings.watermark, 18, h - 18);
     ctx.restore();
   }
 
-  // Khmer / Multilingual Auto-Caption Subtitle (Position + Color)
+  // Khmer / Multilingual Auto-Caption & Sing-Along Subtitle (Position + Color)
   if (settings.captionText.trim() !== '') {
     ctx.save();
     const fontSize = Math.round((settings.captionSize / 720) * h);
@@ -683,6 +691,161 @@ captionSizeSlider.addEventListener('input', (e) => {
 });
 
 // ==========================================
+// Sing-Along Timed Lyrics & Click-to-Listen
+// ==========================================
+const lyricsInput = document.getElementById('lyricsInput');
+const lyricsListEl = document.getElementById('lyricsList');
+const stampTimeBtn = document.getElementById('stampTimeBtn');
+const loadSampleLyricsBtn = document.getElementById('loadSampleLyricsBtn');
+const clearLyricsBtn = document.getElementById('clearLyricsBtn');
+
+let parsedLyrics = [];
+let activeLyricIndex = -1;
+
+function parseLyricsText(rawText) {
+  const lines = rawText.split('\n');
+  const items = [];
+
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+
+    const match = trimmed.match(/^\[?(\d{1,2}):(\d{2})(?:\.\d+)?\]?\s*(.*)$/);
+    if (match) {
+      const mins = parseInt(match[1], 10);
+      const secs = parseInt(match[2], 10);
+      const timeSec = mins * 60 + secs;
+      const text = (match[3] || '').trim();
+      if (text) {
+        items.push({ time: timeSec, text, lineIndex: idx });
+      }
+    } else {
+      items.push({ time: items.length * 4, text: trimmed, lineIndex: idx });
+    }
+  });
+
+  return items.sort((a, b) => a.time - b.time);
+}
+
+function renderLyricsList() {
+  if (!lyricsListEl) return;
+  lyricsListEl.innerHTML = '';
+
+  parsedLyrics.forEach((item, idx) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `lyric-item${idx === activeLyricIndex ? ' active' : ''}`;
+
+    const badge = document.createElement('span');
+    badge.className = 'lyric-time-badge';
+    badge.textContent = formatTime(item.time);
+
+    const textSpan = document.createElement('span');
+    textSpan.textContent = item.text;
+
+    row.appendChild(badge);
+    row.appendChild(textSpan);
+
+    row.addEventListener('click', () => {
+      if (!isLoaded) return;
+      video.currentTime = item.time;
+      activeLyricIndex = idx;
+      settings.captionText = item.text;
+      if (liveCaptionBox) liveCaptionBox.value = item.text;
+      renderLyricsList();
+      renderOnce();
+      if (video.paused) {
+        video.play().catch(() => {});
+      }
+    });
+
+    lyricsListEl.appendChild(row);
+  });
+}
+
+function syncLyricsWithVideoTime() {
+  if (!parsedLyrics.length) return;
+  const current = video.currentTime || 0;
+  let foundIdx = -1;
+
+  for (let i = 0; i < parsedLyrics.length; i++) {
+    if (current >= parsedLyrics[i].time) {
+      foundIdx = i;
+    } else {
+      break;
+    }
+  }
+
+  if (foundIdx !== activeLyricIndex) {
+    activeLyricIndex = foundIdx;
+    const activeText = foundIdx >= 0 ? parsedLyrics[foundIdx].text : '';
+    settings.captionText = activeText;
+    if (liveCaptionBox && document.activeElement !== liveCaptionBox) {
+      liveCaptionBox.value = activeText;
+    }
+    renderLyricsList();
+  }
+}
+
+if (lyricsInput) {
+  lyricsInput.addEventListener('input', (e) => {
+    parsedLyrics = parseLyricsText(e.target.value);
+    activeLyricIndex = -1;
+    renderLyricsList();
+    syncLyricsWithVideoTime();
+    renderOnce();
+  });
+}
+
+if (stampTimeBtn && lyricsInput) {
+  stampTimeBtn.addEventListener('click', () => {
+    const nowSec = Math.max(0, Math.floor(video.currentTime || 0));
+    const stamp = `[${formatTime(nowSec)}]`;
+    const lines = lyricsInput.value.split('\n');
+
+    const targetIdx = lines.findIndex((l) => l.trim() && !/^\[\d{1,2}:\d{2}\]/.test(l.trim()));
+    if (targetIdx !== -1) {
+      lines[targetIdx] = `${stamp} ${lines[targetIdx].trim()}`;
+    } else {
+      lines.push(`${stamp} `);
+    }
+
+    lyricsInput.value = lines.join('\n');
+    parsedLyrics = parseLyricsText(lyricsInput.value);
+    renderLyricsList();
+    syncLyricsWithVideoTime();
+    renderOnce();
+  });
+}
+
+if (loadSampleLyricsBtn && lyricsInput) {
+  loadSampleLyricsBtn.addEventListener('click', () => {
+    lyricsInput.value = [
+      '[00:00] ចាប់ផ្តើមច្រៀង ស្ដាប់តាមអក្សរ',
+      '[00:04] បទចម្រៀងរំលឹកអនុស្សាវរីយ៍',
+      '[00:08] ចុចលើបន្ទាត់ណាមួយ ដើម្បីស្ដាប់ភ្លាម'
+    ].join('\n');
+    parsedLyrics = parseLyricsText(lyricsInput.value);
+    activeLyricIndex = -1;
+    renderLyricsList();
+    syncLyricsWithVideoTime();
+    renderOnce();
+  });
+}
+
+if (clearLyricsBtn && lyricsInput) {
+  clearLyricsBtn.addEventListener('click', () => {
+    lyricsInput.value = '';
+    parsedLyrics = [];
+    activeLyricIndex = -1;
+    settings.captionText = '';
+    if (liveCaptionBox) liveCaptionBox.value = '';
+    renderLyricsList();
+    renderOnce();
+  });
+}
+
+// ==========================================
 // One-Tap PWA Install Button in Header
 // ==========================================
 const installAppBtn = document.getElementById('installAppBtn');
@@ -792,7 +955,7 @@ exportBtn.addEventListener('click', async () => {
 
     const outputStream = new MediaStream(streamTracks);
     const mimeType = getSupportedMimeType();
-    const bitrate = maxW >= 2560 ? 10_000_000 : maxW >= 1920 ? 6_500_000 : 4_000_000;
+    const bitrate = maxW >= 2560 ? 14_000_000 : maxW >= 1920 ? 9_000_000 : 6_000_000;
     const recorder = new MediaRecorder(
       outputStream,
       mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate }
@@ -814,7 +977,7 @@ exportBtn.addEventListener('click', async () => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `ClarityCut_${exportRes.value}_${Date.now()}.${ext}`;
+        a.download = `Rith_${exportRes.value}_${Date.now()}.${ext}`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
       }

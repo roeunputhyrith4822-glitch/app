@@ -1,4 +1,4 @@
-const CACHE_NAME = 'claritycut-mobile-v4';
+const CACHE_NAME = 'rith-cut-mobile-v6';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
