@@ -24,10 +24,8 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  max-width: 600px;
+  max-width: 100%;
   margin: 0 auto;
-  border-left: 1px solid #1b1f2b;
-  border-right: 1px solid #1b1f2b;
 }
 
 /* Top App Header */
@@ -71,19 +69,38 @@ body {
   background: linear-gradient(135deg, #10b981, #059669);
   color: #ffffff;
   border: none;
-  padding: 6px 11px;
+  padding: 8px 12px;
   border-radius: 20px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  text-decoration: none;
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
 }
 
-.btn-install:active {
+.btn-install:active,
+.btn-share:active,
+.btn-ai:active {
   transform: scale(0.96);
+}
+
+.btn-share {
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  color: #ffffff;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .btn-icon {
@@ -135,8 +152,8 @@ body {
 }
 
 .canvas-wrapper {
-  height: 36dvh;
-  min-height: 210px;
+  height: 38dvh;
+  min-height: 220px;
   position: relative;
   display: flex;
   align-items: center;
@@ -199,7 +216,7 @@ body {
 .mini-timeline {
   height: 42px;
   background: var(--bg-surface);
-  padding: 0 10px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -248,7 +265,7 @@ body {
 .tool-sheet {
   flex: 1;
   background: var(--bg-surface);
-  padding: 12px 14px;
+  padding: 12px 16px;
   overflow-y: auto;
 }
 
@@ -285,7 +302,7 @@ body {
 /* Preset Horizontal Cards */
 .preset-scroll {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 8px;
 }
 
@@ -311,6 +328,26 @@ body {
 .preset-card.active {
   border-color: var(--primary);
   background: rgba(99, 102, 241, 0.2);
+}
+
+/* AI Tools */
+.ai-tools-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.btn-ai {
+  width: 100%;
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
+  color: #ffffff;
+  border: none;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* Sliders */
@@ -347,9 +384,12 @@ input[type="range"] {
 .caption-controls-row {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-.mobile-select, .mobile-input, .mobile-textarea {
+.mobile-select,
+.mobile-input,
+.mobile-textarea {
   background: var(--bg-card);
   border: 1px solid var(--border);
   color: var(--text-main);
@@ -371,6 +411,7 @@ input[type="range"] {
   border-radius: 10px;
   font-size: 12px;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .btn-recording {
@@ -390,6 +431,7 @@ input[type="range"] {
   color: var(--text-main);
   padding: 8px 12px;
   border-radius: 10px;
+  cursor: pointer;
 }
 
 .mobile-textarea {
@@ -408,7 +450,7 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 140px;
+  max-height: 150px;
   overflow-y: auto;
 }
 
@@ -500,41 +542,130 @@ input[type="range"] {
   color: var(--primary);
 }
 
-/* Modal */
-.modal {
+/* Centered Export Modal */
+#exportModal,
+.modal,
+.export-modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.82);
+  width: 100%;
+  height: 100dvh;
+  background: rgba(5, 6, 8, 0.85);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
-  padding: 20px;
+  z-index: 999;
+  padding: 16px;
 }
 
-.modal-content {
+#exportModal.hidden,
+.modal.hidden,
+.export-modal.hidden {
+  display: none !important;
+}
+
+#exportModal .modal-content,
+#exportModal .export-card,
+.modal-content,
+.export-card {
+  width: 100%;
+  max-width: 380px;
+  margin: auto;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  padding: 22px;
-  border-radius: 16px;
-  width: 100%;
-  max-width: 340px;
+  border-radius: 18px;
+  padding: 20px;
   text-align: center;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
 }
 
-.progress-bar {
+.export-status {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.exported-preview {
+  width: 100%;
+  max-height: 190px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #000;
+}
+
+.modal-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.social-share-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.share-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.social-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.social-circle:active {
+  transform: scale(0.94);
+}
+
+.btn-tiktok {
+  background: #111827;
+  border-color: #38bdf8;
+}
+
+.btn-fb {
+  background: #1877f2;
+  border-color: #60a5fa;
+}
+
+.btn-more {
+  background: var(--bg-card);
+  font-size: 13px;
+  letter-spacing: -1px;
+}
+
+#exportModal .progress-bar,
+#exportModal .progress-track {
   width: 100%;
   height: 10px;
   background: var(--bg-card);
-  border-radius: 99px;
+  border-radius: 999px;
   overflow: hidden;
 }
 
-.progress-fill {
+#exportModal .progress-fill {
   height: 100%;
   width: 0%;
   background: linear-gradient(90deg, var(--primary), var(--accent));
+  transition: width 0.2s ease;
 }

@@ -15,7 +15,7 @@
   <header class="app-header">
     <div class="brand">
       <span class="logo-badge">R</span>
-      <h1>Cut Edit</h1>
+      <h1>Rith Cut</h1>
     </div>
 
     <div class="header-actions">
@@ -23,15 +23,16 @@
         📲 <span>Install</span>
       </button>
 
-      <label for="videoInput" class="btn-icon" title="Import Video">
+      <label for="videoInput" class="btn-icon" title="Import Video or Image">
         📁 <span>Import</span>
       </label>
-      <input type="file" id="videoInput" accept="video/*" hidden />
+      <input type="file" id="videoInput" accept="video/*,image/*" hidden />
 
       <select id="exportRes" class="res-select" title="Export Resolution">
         <option value="1280x720" selected>720p</option>
         <option value="1920x1080">1080p</option>
         <option value="2560x1440">2K</option>
+        <option value="3840x2160">4K</option>
       </select>
 
       <button id="exportBtn" class="btn-export" disabled>
@@ -45,7 +46,7 @@
     <div class="canvas-wrapper" id="canvasWrapper">
       <div class="empty-state" id="emptyState">
         <div class="empty-icon">🎬</div>
-        <p>ចុច <strong>📁 Import</strong> ដើម្បីជ្រើសរើសវីដេអូ</p>
+        <p>ចុច <strong>📁 Import</strong> ដើម្បីជ្រើសរើសវីដេអូ ឬរូបភាព</p>
       </div>
 
       <canvas id="previewCanvas"></canvas>
@@ -94,6 +95,13 @@
           <span class="p-icon">⚡</span>
           <span>Anime/Game</span>
         </button>
+      </div>
+
+      <div class="ai-tools-box">
+        <button id="aiAutoEnhanceBtn" class="btn-ai" type="button">
+          🤖 AI Auto-Enhance (វិភាគពន្លឺ & ពណ៌)
+        </button>
+        <div id="aiEnhanceStatus" class="time-text">AI រួចរាល់សម្រាប់វិភាគវីដេអូ ឬរូបភាព</div>
       </div>
     </div>
 
@@ -183,6 +191,18 @@
       ></textarea>
 
       <div id="lyricsList" class="lyrics-list"></div>
+
+      <hr class="sheet-divider" />
+      <div class="sheet-title">🤖 AI Caption & Hashtag</div>
+      <div class="caption-controls-row">
+        <select id="aiPostPlatform" class="mobile-select">
+          <option value="short" selected>Short Video</option>
+          <option value="story">Story / Post</option>
+        </select>
+        <button id="aiGenCaptionBtn" class="btn-mic" type="button">✨ បង្កើត Caption</button>
+        <button id="aiCopyCaptionBtn" class="btn-clear" type="button">📋 Copy</button>
+      </div>
+      <textarea id="aiSocialCaptionBox" class="mobile-textarea" rows="3" placeholder="ចុច 'បង្កើត Caption' ដើម្បីបង្កើតអក្សរ និង Hashtag..."></textarea>
     </div>
 
     <!-- TAB 4: Trim, Ratio & Text -->
@@ -202,8 +222,8 @@
       <div class="edit-row">
         <select id="aspectRatio" class="mobile-select">
           <option value="original">ខ្នាតដើម (Original)</option>
-          <option value="9:16">9:16 (TikTok / Reels)</option>
-          <option value="16:9">16:9 (YouTube)</option>
+          <option value="9:16">9:16 (Vertical)</option>
+          <option value="16:9">16:9 (Landscape)</option>
           <option value="1:1">1:1 (Square)</option>
           <option value="4:3">4:3 (Classic)</option>
         </select>
@@ -240,14 +260,23 @@
     </button>
   </nav>
 
-  <!-- Export Progress Modal -->
-  <div id="exportModal" class="modal hidden">
-    <div class="modal-content">
-      <h3>កំពុងរក្សាទុកវីដេអូច្បាស់...</h3>
-      <div class="progress-bar">
+  <!-- Export Modal -->
+  <div id="exportModal" class="export-modal hidden">
+    <div class="export-card">
+      <h3 id="exportTitle">កំពុងរក្សាទុក...</h3>
+
+      <div class="progress-track">
         <div id="exportProgress" class="progress-fill"></div>
       </div>
-      <p id="exportStatus">0% - សូមកុំបិទអេក្រង់</p>
+      <p id="exportStatus" class="export-status">0%</p>
+
+      <img id="exportedImagePreview" class="exported-preview" alt="Exported preview" style="display: none;" />
+      <video id="exportedPreviewVideo" class="exported-preview" controls playsinline style="display: none;"></video>
+
+      <div class="modal-actions">
+        <a id="manualDownloadLink" class="btn-install hidden" download="Rith_output">⬇️ ទាញយក</a>
+        <button id="closeExportModalBtn" class="btn-clear hidden" type="button">បិទ</button>
+      </div>
     </div>
   </div>
 

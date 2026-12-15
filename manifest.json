@@ -1,10 +1,10 @@
 {
-  "name": "Rith Cut Mobile - Video Clarity & Editor",
+  "name": "Rith Cut Mobile - Video & Image Clarity Editor",
   "short_name": "Rith Cut",
-  "description": "កម្មវិធីកាត់តវីដេអូ បង្កើនភាពច្បាស់ និយាយចេញអក្សរខ្មែរ និងអក្សរតាមការច្រៀងរបស់ Rith",
+  "description": "កម្មវិធីកាត់តវីដេអូ និងរូបភាព បង្កើនភាពច្បាស់ និយាយចេញអក្សរខ្មែរ និងអក្សរតាមការច្រៀងរបស់ Rith",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "portrait",
   "background_color": "#090b10",
   "theme_color": "#090b10",

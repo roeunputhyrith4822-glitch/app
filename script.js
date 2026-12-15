@@ -1,6 +1,8 @@
 const video = document.getElementById('sourceVideo');
 const canvas = document.getElementById('previewCanvas');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const mediaImage = new Image();
+mediaImage.crossOrigin = 'anonymous';
 
 // UI Elements
 const videoInput = document.getElementById('videoInput');
@@ -30,6 +32,9 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
 // State
 let isLoaded = false;
 let isExporting = false;
+let mediaType = 'video'; // 'video' | 'image'
+let mediaReadyW = 0;
+let mediaReadyH = 0;
 let splitRatio = 0.5;
 let isDraggingSplit = false;
 let rotation = 0;
@@ -38,10 +43,12 @@ let rafId = null;
 let lastRenderTime = 0;
 let activeRecorder = null;
 let activeProgressInterval = null;
+let lastExportedBlob = null;
+let lastExportedFileName = '';
 
-// Crisp preview width while keeping mobile smooth
-const MOBILE_PREVIEW_MAX_W = 1080;
-const TARGET_FPS_MS = 1000 / 24;
+// Balanced preview size to prevent lag/freeze on mobile & low-RAM PCs
+const MOBILE_PREVIEW_MAX_W = 854;
+const TARGET_FPS_MS = 1000 / 20;
 
 const settings = {
   sharpen: 0,
@@ -85,49 +92,120 @@ function stopPlaybackLoop() {
   }
 }
 
-function loadVideoFile(file) {
-  if (!file || !file.type.startsWith('video/')) return;
-  stopPlaybackLoop();
-  video.pause();
-
-  if (video.src && video.src.startsWith('blob:')) {
-    URL.revokeObjectURL(video.src);
-  }
-  const url = URL.createObjectURL(file);
-  video.src = url;
-  video.playbackRate = settings.speed;
-  video.load();
+function getActiveMediaSource() {
+  return mediaType === 'image' ? mediaImage : video;
 }
 
-videoInput.addEventListener('change', (e) => {
-  if (e.target.files && e.target.files[0]) {
-    loadVideoFile(e.target.files[0]);
+function isMediaReady() {
+  if (!isLoaded) return false;
+  if (mediaType === 'image') {
+    return mediaImage.complete && mediaImage.naturalWidth > 0;
   }
-});
+  return video.readyState >= 2;
+}
 
-video.addEventListener('loadedmetadata', () => {
+function getMediaDimensions() {
+  if (mediaType === 'image') {
+    return {
+      w: mediaImage.naturalWidth || mediaReadyW || 1080,
+      h: mediaImage.naturalHeight || mediaReadyH || 1080
+    };
+  }
+  return {
+    w: video.videoWidth || mediaReadyW || 1280,
+    h: video.videoHeight || mediaReadyH || 720
+  };
+}
+
+function onMediaReady(w, h, durationSec = 0) {
   isLoaded = true;
+  mediaReadyW = w;
+  mediaReadyH = h;
+
   emptyState.classList.add('hidden');
   canvas.style.display = 'block';
   if (compareToggle.checked) splitLine.classList.remove('hidden');
 
-  playPauseBtn.disabled = false;
-  seekSlider.disabled = false;
-  trimStart.disabled = false;
-  trimEnd.disabled = false;
   exportBtn.disabled = false;
 
-  const dur = Number.isFinite(video.duration) ? video.duration : 0;
-  seekSlider.max = dur;
-  seekSlider.value = 0;
-  trimStart.max = dur;
-  trimEnd.max = dur;
-  trimStart.value = 0;
-  trimEnd.value = dur;
-  trimStartVal.textContent = '0.0s';
-  trimEndVal.textContent = `${dur.toFixed(1)}s`;
+  if (mediaType === 'image') {
+    playPauseBtn.disabled = true;
+    seekSlider.disabled = true;
+    trimStart.disabled = true;
+    trimEnd.disabled = true;
+    seekSlider.max = 0;
+    seekSlider.value = 0;
+    trimStart.max = 0;
+    trimEnd.max = 0;
+    trimStart.value = 0;
+    trimEnd.value = 0;
+    trimStartVal.textContent = '0.0s';
+    trimEndVal.textContent = '0.0s';
+    timeDisplay.textContent = 'IMAGE';
+  } else {
+    playPauseBtn.disabled = false;
+    seekSlider.disabled = false;
+    trimStart.disabled = false;
+    trimEnd.disabled = false;
 
-  updateCanvasDimensions(video.videoWidth, video.videoHeight);
+    const dur = Number.isFinite(durationSec) ? durationSec : 0;
+    seekSlider.max = dur;
+    seekSlider.value = 0;
+    trimStart.max = dur;
+    trimEnd.max = dur;
+    trimStart.value = 0;
+    trimEnd.value = dur;
+    trimStartVal.textContent = '0.0s';
+    trimEndVal.textContent = `${dur.toFixed(1)}s`;
+    timeDisplay.textContent = `00:00 / ${formatTime(dur)}`;
+  }
+
+  updateCanvasDimensions(w, h);
+  renderOnce();
+}
+
+function loadMediaFile(file) {
+  if (!file) return;
+  const isImg = file.type.startsWith('image/');
+  const isVid = file.type.startsWith('video/');
+  if (!isImg && !isVid) return;
+
+  stopPlaybackLoop();
+  video.pause();
+  isLoaded = false;
+
+  if (video.src && video.src.startsWith('blob:')) {
+    URL.revokeObjectURL(video.src);
+  }
+  if (mediaImage.src && mediaImage.src.startsWith('blob:')) {
+    URL.revokeObjectURL(mediaImage.src);
+  }
+
+  const url = URL.createObjectURL(file);
+
+  if (isImg) {
+    mediaType = 'image';
+    mediaImage.onload = () => {
+      onMediaReady(mediaImage.naturalWidth, mediaImage.naturalHeight, 0);
+    };
+    mediaImage.src = url;
+  } else {
+    mediaType = 'video';
+    video.src = url;
+    video.playbackRate = settings.speed;
+    video.load();
+  }
+}
+
+videoInput.addEventListener('change', (e) => {
+  if (e.target.files && e.target.files[0]) {
+    loadMediaFile(e.target.files[0]);
+  }
+});
+
+video.addEventListener('loadedmetadata', () => {
+  if (mediaType !== 'video') return;
+  onMediaReady(video.videoWidth, video.videoHeight, video.duration);
   video.currentTime = 0;
 });
 
@@ -164,9 +242,13 @@ function computeTargetSize(srcW, srcH, maxWidth = MOBILE_PREVIEW_MAX_W) {
   return { width: baseW, height: baseH };
 }
 
-function updateCanvasDimensions(srcW = video.videoWidth, srcH = video.videoHeight) {
-  if (!isLoaded || !srcW || !srcH) return;
-  const size = computeTargetSize(srcW, srcH, MOBILE_PREVIEW_MAX_W);
+function updateCanvasDimensions(srcW, srcH) {
+  const dims = getMediaDimensions();
+  const wSrc = srcW || dims.w;
+  const hSrc = srcH || dims.h;
+  if (!isLoaded || !wSrc || !hSrc) return;
+
+  const size = computeTargetSize(wSrc, hSrc, MOBILE_PREVIEW_MAX_W);
   if (canvas.width !== size.width || canvas.height !== size.height) {
     canvas.width = size.width;
     canvas.height = size.height;
@@ -178,13 +260,14 @@ function applyClaritySharpen(imageData, amount) {
   if (amount <= 0) return imageData;
   const w = imageData.width;
   const h = imageData.height;
-  if (w * h > 1920 * 1080) return imageData;
+  if (mediaType === 'video' && !isExporting) return imageData;
+  if (w * h > 960 * 540) return imageData;
 
   const src = imageData.data;
   const output = new ImageData(w, h);
   const dst = output.data;
 
-  const mix = Math.min(1.6, (amount / 100) * 1.55);
+  const mix = Math.min(1.5, (amount / 100) * 1.4);
   const center = 1 + 4 * mix;
   const edge = -mix;
 
@@ -210,20 +293,23 @@ function applyClaritySharpen(imageData, amount) {
 }
 
 function renderOnce() {
-  if (!isLoaded || video.readyState < 2) return;
+  if (!isMediaReady()) return;
 
-  if (!isExporting && typeof syncLyricsWithVideoTime === 'function') {
+  if (!isExporting && mediaType === 'video' && typeof syncLyricsWithVideoTime === 'function') {
     syncLyricsWithVideoTime();
   }
 
   const w = canvas.width;
   const h = canvas.height;
+  const srcEl = getActiveMediaSource();
+  const dims = getMediaDimensions();
+
   ctx.clearRect(0, 0, w, h);
 
-  const drawVideoLayer = (withFilters) => {
+  const drawMediaLayer = (withFilters) => {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'medium';
 
     if (withFilters) {
       const blurPx = (settings.denoise / 100) * 0.35;
@@ -238,18 +324,18 @@ function renderOnce() {
     ctx.rotate((rotation * Math.PI) / 180);
     ctx.scale(flipH ? -1 : 1, 1);
 
-    const vw = video.videoWidth || w;
-    const vh = video.videoHeight || h;
+    const vw = dims.w;
+    const vh = dims.h;
     const isRotated = rotation % 180 !== 0;
     const targetW = isRotated ? h : w;
     const targetH = isRotated ? w : h;
     const scale = Math.max(targetW / vw, targetH / vh);
 
-    ctx.drawImage(video, (-vw * scale) / 2, (-vh * scale) / 2, vw * scale, vh * scale);
+    ctx.drawImage(srcEl, (-vw * scale) / 2, (-vh * scale) / 2, vw * scale, vh * scale);
     ctx.restore();
   };
 
-  drawVideoLayer(true);
+  drawMediaLayer(true);
 
   if (settings.sharpen > 0) {
     const frameData = ctx.getImageData(0, 0, w, h);
@@ -268,7 +354,7 @@ function renderOnce() {
     ctx.restore();
   }
 
-  // Khmer / Multilingual Auto-Caption & Sing-Along Subtitle (Position + Color)
+  // Khmer / Multilingual Auto-Caption & Sing-Along Subtitle
   if (settings.captionText.trim() !== '') {
     ctx.save();
     const fontSize = Math.round((settings.captionSize / 720) * h);
@@ -335,11 +421,11 @@ function renderOnce() {
     ctx.beginPath();
     ctx.rect(0, 0, splitX, h);
     ctx.clip();
-    drawVideoLayer(false);
+    drawMediaLayer(false);
     ctx.restore();
   }
 
-  if (!isExporting) {
+  if (!isExporting && mediaType === 'video') {
     const start = parseFloat(trimStart.value) || 0;
     const end = parseFloat(trimEnd.value) || video.duration || 0;
     if (!video.paused && end > start && video.currentTime >= end) {
@@ -351,7 +437,7 @@ function renderOnce() {
 }
 
 function playbackLoop(now) {
-  if (!isLoaded || isExporting || video.paused || video.ended) {
+  if (!isLoaded || mediaType !== 'video' || isExporting || video.paused || video.ended) {
     rafId = null;
     return;
   }
@@ -365,7 +451,7 @@ function playbackLoop(now) {
 }
 
 function startLoopIfPlaying() {
-  if (!video.paused && !isExporting && rafId === null) {
+  if (mediaType === 'video' && !video.paused && !isExporting && rafId === null) {
     lastRenderTime = performance.now();
     rafId = requestAnimationFrame(playbackLoop);
   }
@@ -389,7 +475,7 @@ video.addEventListener('seeked', () => {
 });
 
 playPauseBtn.addEventListener('click', () => {
-  if (!isLoaded || isExporting) return;
+  if (!isLoaded || mediaType !== 'video' || isExporting) return;
   if (video.paused) {
     const start = parseFloat(trimStart.value) || 0;
     const end = parseFloat(trimEnd.value) || video.duration;
@@ -403,11 +489,12 @@ playPauseBtn.addEventListener('click', () => {
 });
 
 seekSlider.addEventListener('input', () => {
-  if (!isLoaded || isExporting) return;
+  if (!isLoaded || mediaType !== 'video' || isExporting) return;
   video.currentTime = parseFloat(seekSlider.value);
 });
 
 trimStart.addEventListener('input', () => {
+  if (mediaType !== 'video') return;
   const startVal = parseFloat(trimStart.value);
   const endVal = parseFloat(trimEnd.value);
   if (startVal >= endVal) {
@@ -418,6 +505,7 @@ trimStart.addEventListener('input', () => {
 });
 
 trimEnd.addEventListener('input', () => {
+  if (mediaType !== 'video') return;
   const startVal = parseFloat(trimStart.value);
   const endVal = parseFloat(trimEnd.value);
   if (endVal <= startVal) {
@@ -517,6 +605,77 @@ document.getElementById('watermarkText').addEventListener('input', (e) => {
   settings.watermark = e.target.value;
   renderOnce();
 });
+
+// ==========================================
+// AI 1: Smart Auto-Enhance (Luma Analyzer)
+// ==========================================
+const aiAutoEnhanceBtn = document.getElementById('aiAutoEnhanceBtn');
+const aiEnhanceStatus = document.getElementById('aiEnhanceStatus');
+
+if (aiAutoEnhanceBtn) {
+  aiAutoEnhanceBtn.addEventListener('click', () => {
+    if (!isMediaReady()) {
+      if (aiEnhanceStatus) aiEnhanceStatus.textContent = 'សូម Import វីដេអូ ឬរូបភាពជាមុនសិន';
+      return;
+    }
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const sampleData = ctx.getImageData(0, 0, w, h).data;
+
+    let sumLuma = 0;
+    let count = 0;
+    const step = 16;
+
+    for (let y = 0; y < h; y += 4) {
+      for (let x = 0; x < w; x += step) {
+        const idx = (y * w + x) * 4;
+        sumLuma += 0.299 * sampleData[idx] + 0.587 * sampleData[idx + 1] + 0.114 * sampleData[idx + 2];
+        count++;
+      }
+    }
+
+    const avgLuma = count > 0 ? sumLuma / count : 128;
+
+    let targetBrightness = 104;
+    let targetContrast = 122;
+    let targetSaturation = 122;
+    let targetSharpen = 45;
+
+    if (avgLuma < 85) {
+      targetBrightness = 124;
+      targetContrast = 126;
+      targetSaturation = 125;
+      targetSharpen = 40;
+    } else if (avgLuma > 175) {
+      targetBrightness = 94;
+      targetContrast = 125;
+      targetSaturation = 118;
+      targetSharpen = 45;
+    }
+
+    const aiValues = {
+      sharpen: targetSharpen,
+      contrast: targetContrast,
+      brightness: targetBrightness,
+      saturation: targetSaturation,
+      denoise: 12
+    };
+
+    Object.keys(aiValues).forEach((key) => {
+      settings[key] = aiValues[key];
+      const inputEl = document.getElementById(key);
+      const valEl = document.getElementById(`${key}Val`);
+      if (inputEl) inputEl.value = aiValues[key];
+      if (valEl) valEl.textContent = `${aiValues[key]}%`;
+    });
+
+    if (aiEnhanceStatus) {
+      aiEnhanceStatus.textContent = `AI បានកែរួច (ពន្លឺមធ្យម ${Math.round(avgLuma)}/255)`;
+    }
+    renderOnce();
+  });
+}
 
 // ==========================================
 // Khmer Speech-to-Text (Auto Caption)
@@ -747,7 +906,7 @@ function renderLyricsList() {
     row.appendChild(textSpan);
 
     row.addEventListener('click', () => {
-      if (!isLoaded) return;
+      if (!isLoaded || mediaType !== 'video') return;
       video.currentTime = item.time;
       activeLyricIndex = idx;
       settings.captionText = item.text;
@@ -764,7 +923,7 @@ function renderLyricsList() {
 }
 
 function syncLyricsWithVideoTime() {
-  if (!parsedLyrics.length) return;
+  if (!parsedLyrics.length || mediaType !== 'video') return;
   const current = video.currentTime || 0;
   let foundIdx = -1;
 
@@ -846,6 +1005,49 @@ if (clearLyricsBtn && lyricsInput) {
 }
 
 // ==========================================
+// AI 2: Auto Caption & Hashtag Generator
+// ==========================================
+const aiPostPlatform = document.getElementById('aiPostPlatform');
+const aiGenCaptionBtn = document.getElementById('aiGenCaptionBtn');
+const aiCopyCaptionBtn = document.getElementById('aiCopyCaptionBtn');
+const aiSocialCaptionBox = document.getElementById('aiSocialCaptionBox');
+
+if (aiGenCaptionBtn && aiSocialCaptionBox) {
+  aiGenCaptionBtn.addEventListener('click', () => {
+    const mode = aiPostPlatform ? aiPostPlatform.value : 'short';
+    const baseText = (settings.captionText || '').trim();
+    const watermarkTag = (settings.watermark || 'Rith').trim().replace(/\s+/g, '');
+
+    const introKh = baseText
+      ? baseText
+      : 'ស្នាដៃកាត់តថ្មីពី Rith Cut! មើលហើយកុំភ្លេច Comment';
+
+    const hashtags = mode === 'story'
+      ? `#RithCut #${watermarkTag} #KhmerEdit #Story #Highlight`
+      : `#RithCut #${watermarkTag} #KhmerVideo #ShortVideo #Edit #Clarity`;
+
+    aiSocialCaptionBox.value = `${introKh}\n\n${hashtags}`;
+  });
+}
+
+if (aiCopyCaptionBtn && aiSocialCaptionBox) {
+  aiCopyCaptionBtn.addEventListener('click', async () => {
+    const txt = aiSocialCaptionBox.value.trim();
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      aiCopyCaptionBtn.textContent = '✅ Copied';
+      setTimeout(() => {
+        aiCopyCaptionBtn.textContent = '📋 Copy';
+      }, 1500);
+    } catch (err) {
+      aiSocialCaptionBox.select();
+      document.execCommand('copy');
+    }
+  });
+}
+
+// ==========================================
 // One-Tap PWA Install Button in Header
 // ==========================================
 const installAppBtn = document.getElementById('installAppBtn');
@@ -879,19 +1081,61 @@ window.addEventListener('appinstalled', () => {
 });
 
 // ==========================================
-// Video Export with Selected Resolution & Audio
+// Video & Image Export (Download Only)
 // ==========================================
+const exportModal = document.getElementById('exportModal');
+const exportTitle = document.getElementById('exportTitle');
+const exportedImagePreview = document.getElementById('exportedImagePreview');
+const exportedPreviewVideo = document.getElementById('exportedPreviewVideo');
+const manualDownloadLink = document.getElementById('manualDownloadLink');
+const closeExportModalBtn = document.getElementById('closeExportModalBtn');
+
+if (manualDownloadLink) {
+  manualDownloadLink.addEventListener('click', async (e) => {
+    if (!lastExportedBlob) return;
+
+    const file = new File([lastExportedBlob], lastExportedFileName || 'Rith_video.webm', {
+      type: lastExportedBlob.type || 'video/webm'
+    });
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+      e.preventDefault();
+      try {
+        await navigator.share({
+          files: [file],
+          title: lastExportedFileName || 'Rith Cut'
+        });
+      } catch (err) {}
+    }
+  });
+}
+
+if (closeExportModalBtn) {
+  closeExportModalBtn.addEventListener('click', () => {
+    exportedPreviewVideo.pause();
+    exportedPreviewVideo.removeAttribute('src');
+    exportedPreviewVideo.style.display = 'none';
+    exportedImagePreview.removeAttribute('src');
+    exportedImagePreview.style.display = 'none';
+    exportModal.classList.add('hidden');
+  });
+}
+
 function getSupportedMimeType() {
+  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) {
+    return '';
+  }
   const candidates = [
-    'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp8',
     'video/webm',
     'video/mp4'
   ];
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 }
 
-function cleanupExport(prevW, prevH, exportRaf) {
+function cleanupExport(prevW, prevH, exportRaf, keepModalOpen = false) {
   if (activeProgressInterval) {
     clearInterval(activeProgressInterval);
     activeProgressInterval = null;
@@ -906,30 +1150,98 @@ function cleanupExport(prevW, prevH, exportRaf) {
   canvas.width = prevW;
   canvas.height = prevH;
   isExporting = false;
-  document.getElementById('exportModal').classList.add('hidden');
+  if (!keepModalOpen) {
+    exportModal.classList.add('hidden');
+  }
   renderOnce();
 }
 
 exportBtn.addEventListener('click', async () => {
-  if (!isLoaded || isExporting) return;
+  if (!isMediaReady() || isExporting) return;
 
   isExporting = true;
   stopPlaybackLoop();
   video.pause();
+  lastExportedBlob = null;
+  lastExportedFileName = '';
 
-  const modal = document.getElementById('exportModal');
   const progressFill = document.getElementById('exportProgress');
   const exportStatus = document.getElementById('exportStatus');
+
+  exportTitle.textContent = mediaType === 'image'
+    ? 'កំពុងរក្សាទុករូបភាព...'
+    : 'កំពុងរក្សាទុកវីដេអូ...';
   progressFill.style.width = '0%';
-  exportStatus.textContent = '0% - កំពុងរៀបចំ...';
-  modal.classList.remove('hidden');
+  exportStatus.textContent = '0% - សូមកុំបិទអេក្រង់';
+  exportedPreviewVideo.style.display = 'none';
+  exportedPreviewVideo.removeAttribute('src');
+  exportedImagePreview.style.display = 'none';
+  exportedImagePreview.removeAttribute('src');
+  manualDownloadLink.classList.add('hidden');
+  closeExportModalBtn.classList.add('hidden');
+  exportModal.classList.remove('hidden');
 
   const [maxW] = exportRes.value.split('x').map(Number);
-  const exportSize = computeTargetSize(video.videoWidth, video.videoHeight, maxW);
+  const dims = getMediaDimensions();
+  const exportSize = computeTargetSize(dims.w, dims.h, maxW);
   const prevW = canvas.width;
   const prevH = canvas.height;
   canvas.width = exportSize.width;
   canvas.height = exportSize.height;
+
+  if (mediaType === 'image') {
+    try {
+      renderOnce();
+      progressFill.style.width = '100%';
+      const fileName = `Rith_${exportRes.value}_${Date.now()}.png`;
+
+      canvas.toBlob((blob) => {
+        canvas.width = prevW;
+        canvas.height = prevH;
+        isExporting = false;
+        renderOnce();
+
+        if (!blob) {
+          exportTitle.textContent = 'មិនអាចរក្សាទុករូបភាពបាន';
+          exportStatus.textContent = 'សូមសាកម្ដងទៀត។';
+          closeExportModalBtn.classList.remove('hidden');
+          return;
+        }
+
+        lastExportedBlob = blob;
+        lastExportedFileName = fileName;
+        const url = URL.createObjectURL(blob);
+        exportedImagePreview.src = url;
+        exportedImagePreview.style.display = 'block';
+
+        manualDownloadLink.href = url;
+        manualDownloadLink.download = fileName;
+        manualDownloadLink.textContent = `⬇️ ទាញយក (${fileName})`;
+        manualDownloadLink.classList.remove('hidden');
+
+        exportTitle.textContent = 'រួចរាល់!';
+        exportStatus.textContent = 'ចុច ⬇️ ទាញយក ដើម្បីរក្សាទុក';
+        closeExportModalBtn.classList.remove('hidden');
+      }, 'image/png');
+    } catch (err) {
+      canvas.width = prevW;
+      canvas.height = prevH;
+      isExporting = false;
+      renderOnce();
+      exportTitle.textContent = 'មានបញ្ហាពេល Export រូបភាព';
+      exportStatus.textContent = 'សូមសាកម្ដងទៀត។';
+      closeExportModalBtn.classList.remove('hidden');
+    }
+    return;
+  }
+
+  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+    cleanupExport(prevW, prevH, null, true);
+    exportTitle.textContent = 'មិនគាំទ្រការ Export វីដេអូ';
+    exportStatus.textContent = 'សូមបើកក្នុង Google Chrome លើទូរស័ព្ទ។';
+    closeExportModalBtn.classList.remove('hidden');
+    return;
+  }
 
   const start = Math.max(0, parseFloat(trimStart.value) || 0);
   const end = Math.min(video.duration || 0, parseFloat(trimEnd.value) || video.duration || 0);
@@ -937,9 +1249,11 @@ exportBtn.addEventListener('click', async () => {
 
   let exportRaf = null;
   let streamTracks = [];
+  let finished = false;
+  const prevMuted = video.muted;
 
   try {
-    const canvasStream = canvas.captureStream(24);
+    const canvasStream = canvas.captureStream(20);
     streamTracks = [...canvasStream.getVideoTracks()];
 
     try {
@@ -949,17 +1263,26 @@ exportBtn.addEventListener('click', async () => {
         ? video.mozCaptureStream()
         : null;
       if (audioStream) {
-        streamTracks.push(...audioStream.getAudioTracks());
+        audioStream.getAudioTracks().forEach((track) => {
+          if (track.readyState === 'live') streamTracks.push(track);
+        });
       }
     } catch (err) {}
 
     const outputStream = new MediaStream(streamTracks);
     const mimeType = getSupportedMimeType();
-    const bitrate = maxW >= 2560 ? 14_000_000 : maxW >= 1920 ? 9_000_000 : 6_000_000;
-    const recorder = new MediaRecorder(
-      outputStream,
-      mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate }
-    );
+    const bitrate = maxW >= 3840 ? 4_500_000 : maxW >= 2560 ? 2_500_000 : maxW >= 1920 ? 1_800_000 : 1_200_000;
+
+    let recorder;
+    try {
+      recorder = new MediaRecorder(
+        outputStream,
+        mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate }
+      );
+    } catch (err) {
+      recorder = new MediaRecorder(outputStream);
+    }
+
     activeRecorder = recorder;
     const chunks = [];
 
@@ -968,20 +1291,41 @@ exportBtn.addEventListener('click', async () => {
     };
 
     recorder.onstop = () => {
+      video.muted = prevMuted;
+      if (finished) return;
+      finished = true;
+
       streamTracks.forEach((t) => {
         try { t.stop(); } catch (err) {}
       });
+
       if (chunks.length > 0) {
         const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
         const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+        const fileName = `Rith_${exportRes.value}_${Date.now()}.${ext}`;
+        lastExportedBlob = blob;
+        lastExportedFileName = fileName;
         const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Rith_${exportRes.value}_${Date.now()}.${ext}`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+        exportedPreviewVideo.src = url;
+        exportedPreviewVideo.style.display = 'block';
+
+        manualDownloadLink.href = url;
+        manualDownloadLink.download = fileName;
+        manualDownloadLink.textContent = `⬇️ ទាញយក (${fileName})`;
+        manualDownloadLink.classList.remove('hidden');
+
+        exportTitle.textContent = 'រួចរាល់!';
+        progressFill.style.width = '100%';
+        exportStatus.textContent = 'ចុច ⬇️ ទាញយក ដើម្បីរក្សាទុកវីដេអូ';
+        closeExportModalBtn.classList.remove('hidden');
+        cleanupExport(prevW, prevH, exportRaf, true);
+      } else {
+        exportTitle.textContent = 'មិនមានទិន្នន័យវីដេអូ';
+        exportStatus.textContent = 'សូមកាត់វីដេអូខ្លី (៥–១០ វិនាទី) និងប្រើ 720p សិន។';
+        closeExportModalBtn.classList.remove('hidden');
+        cleanupExport(prevW, prevH, exportRaf, true);
       }
-      cleanupExport(prevW, prevH, exportRaf);
     };
 
     video.currentTime = start;
@@ -1004,7 +1348,12 @@ exportBtn.addEventListener('click', async () => {
     };
 
     recorder.start(500);
-    await video.play();
+    try {
+      await video.play();
+    } catch (playErr) {
+      video.muted = true;
+      await video.play();
+    }
     exportRaf = requestAnimationFrame(drawExportFrame);
 
     activeProgressInterval = setInterval(() => {
@@ -1027,8 +1376,11 @@ exportBtn.addEventListener('click', async () => {
       }
     }, 150);
   } catch (err) {
-    cleanupExport(prevW, prevH, exportRaf);
-    alert('មិនអាច Export វីដេអូបានលើ Browser នេះទេ។ សូមសាក 720p ឬប្តូរ Browser។');
+    video.muted = prevMuted;
+    exportTitle.textContent = 'មានបញ្ហាពេល Export';
+    exportStatus.textContent = 'សូមសាក 720p និងវីដេអូខ្លីជាងមុន។';
+    closeExportModalBtn.classList.remove('hidden');
+    cleanupExport(prevW, prevH, exportRaf, true);
   }
 });
 
@@ -1036,7 +1388,7 @@ exportBtn.addEventListener('click', async () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopPlaybackLoop();
-  } else if (!video.paused && !isExporting) {
+  } else if (mediaType === 'video' && !video.paused && !isExporting) {
     startLoopIfPlaying();
   }
 });
